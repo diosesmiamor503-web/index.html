@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radio Catrachos de Corazón — Reproductor en Vivo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Great+Vibes&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Contenedor exacto de 750 x 450 píxeles */
+    #player-frame {
+      width: 750px;
+      height: 450px;
+      position: relative;
+      overflow: hidden;
+      border-radius: 16px;
+      background: #020617;
+      box-shadow:
+        0 0 0 2px rgba(251, 191, 36, 0.75),
+        0 0 0 5px rgba(15, 23, 42, 0.95),
+        0 24px 60px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Fondo GIF a pantalla completa dentro del marco 750x450 */
+    #bg-sleigh-gif {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      z-index: 0;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    /* Degradado sutil en bordes superior e inferior para lectura nítida sin tapar el trineo */
+    .bg-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: linear-gradient(
+        180deg,
+        rgba(2, 6, 23, 0.78) 0%,
+        rgba(2, 6, 23, 0.16) 28%,
+        rgba(2, 6, 23, 0.12) 56%,
+        rgba(2, 6, 23, 0.76) 78%,
+        rgba(2, 6, 23, 0.94) 100%
+      );
+    }
+
+    /* Título en letra de carta (cursiva elegante) color oro metálico */
+    .font-script-gold {
+      font-family: 'Great Vibes', 'Alex Brush', cursive;
+      background: linear-gradient(
+        180deg,
+        #fff7c2 0%,
+        #facc15 30%,
+        #f59e0b 58%,
+        #fef08a 78%,
+        #b45309 100%
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.92))
+              drop-shadow(0 0 14px rgba(251, 191, 36, 0.65));
+      line-height: 1.08;
+    }
+
+    /* Reloj en números grandes con brillo suave */
+    .clock-glow {
+      text-shadow:
+        0 2px 8px rgba(0, 0, 0, 0.95),
+        0 0 18px rgba(250, 204, 21, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Pulso del indicador EN VIVO */
+    @keyframes live-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+    .live-dot {
+      animation: live-pulse 1.2s ease-in-out infinite;
+    }
+
+    /* Marquesina de saludo navideño */
+    @keyframes marquee-scroll {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .marquee-track {
+      display: flex;
+      width: max-content;
+      animation: marquee-scroll 20s linear infinite;
+    }
+    .marquee-wrap:hover .marquee-track {
+      animation-play-state: paused;
+    }
+
+    /* Ecualizador canvas */
+    #eq-canvas {
+      display: block;
+      width: 100%;
+      height: 82px;
+    }
+
+    /* Escalado responsivo solo en pantallas más estrechas que 780px */
+    @media (max-width: 780px) {
+      .frame-scaler {
+        transform: scale(calc((100vw - 24px) / 750));
+        transform-origin: top center;
+        height: calc(450px * ((100vw - 24px) / 750));
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-3 gap-4" style="font-family: 'Inter', sans-serif;">
+
+  <!-- Contenedor escalable que preserva los 750x450 exactos -->
+  <div class="frame-scaler flex justify-center items-center">
+    <main id="player-frame" aria-label="Reproductor Radio Catrachos de Corazón 750 por 450">
+      <!-- 1. Fondo GIF animado del trineo de San Nicolás -->
+      <img
+        id="bg-sleigh-gif"
+        src="GEM_PHOTO_DCC5BC55-86E2-4F47-B6A8-64ECDB8E07E7_L0_001_7BF2B2FB-7706-4C62-9130-9324124AECD5_C0349F8F-0126-46B4-B372-F9A61F6DBEA4.gif"
+        alt="Trineo dorado de San Nicolás y renos bajo la nieve"
+        onerror="this.onerror=null; this.src='https://placehold.co/750x450/0f172a/facc15?text=Carga+tu+GIF+con+el+boton+de+abajo';"
+      />
+
+      <!-- Velo oscuro sutil superior e inferior -->
+      <div class="bg-vignette"></div>
+
+      <!-- Capa de interfaz sobre el GIF -->
+      <div class="relative z-10 w-full h-full flex flex-col justify-between px-4 pt-3 pb-2">
+
+        <!-- ZONA SUPERIOR: Título en letra de carta dorada + EN VIVO + Reloj grande -->
+        <header class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 mb-0.5">
+              <span class="inline-flex items-center gap-1.5 bg-red-600/90 border border-red-300/60 text-white text-[10px] font-bold tracking-widest px-2 py-0.5 rounded-full shadow-md">
+                <span class="live-dot w-2 h-2 rounded-full bg-white inline-block"></span>
+                EN VIVO
+              </span>
+              <span id="date-display" class="text-[11px] text-amber-100/95 font-medium drop-shadow">
+                viernes, 18 de diciembre de 2026
+              </span>
+            </div>
+            <!-- Título en letra de carta color oro metálico -->
+            <h1 class="font-script-gold text-[46px] whitespace-nowrap pr-2">
+              Radio Catrachos de Corazón
+            </h1>
+          </div>
+
+          <!-- Reloj en números grandes -->
+          <div class="text-right shrink-0 bg-slate-950/55 border border-amber-400/40 rounded-xl px-3 py-1.5 backdrop-blur-sm shadow-lg">
+            <div id="clock-display" class="clock-glow text-[34px] leading-none font-extrabold text-white tracking-tight">
+              06:43:00
+            </div>
+            <div id="ampm-display" class="text-[11px] font-bold text-amber-300 tracking-widest mt-0.5">
+              PM · HORA LOCAL
+            </div>
+          </div>
+        </header>
+
+        <!-- ZONA CENTRAL LIBRE: deja lucir el trineo dorado y el reno -->
+        <div class="flex-1"></div>
+
+        <!-- ZONA INFERIOR: DJ + Artista/Canción + Marquesina + Ecualizador grande multicolor -->
+        <footer class="flex flex-col gap-1.5">
+          <!-- Fila de información: Play + Artista/Canción + DJ -->
+          <div class="flex items-center gap-2">
+            <button
+              id="inline-play-btn"
+              type="button"
+              class="shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-amber-300 via-amber-500 to-orange-600 text-slate-950 font-bold text-sm flex items-center justify-center shadow-lg border border-yellow-100/80 hover:brightness-110 active:scale-95 transition cursor-pointer"
+              title="Reproducir o pausar"
+              aria-label="Reproducir o pausar"
+            >
+              ▶
+            </button>
+
+            <!-- Artista y Canción -->
+            <div class="flex-1 min-w-0 bg-slate-950/70 border border-amber-400/35 rounded-lg px-2.5 py-1 backdrop-blur-sm">
+              <div class="text-[9px] uppercase tracking-widest text-amber-300 font-bold leading-tight">
+                ♪ Artista / Canción
+              </div>
+              <div class="text-[13px] font-bold text-white truncate">
+                <span id="artist-display">Artista Navideño</span>
+                <span class="text-amber-300 mx-1">–</span>
+                <span id="song-display" class="font-semibold text-amber-100">Noche de Paz</span>
+              </div>
+            </div>
+
+            <!-- DJ en Cabina -->
+            <div class="shrink-0 max-w-[195px] bg-slate-950/70 border border-cyan-400/40 rounded-lg px-2.5 py-1 backdrop-blur-sm">
+              <div class="text-[9px] uppercase tracking-widest text-cyan-300 font-bold leading-tight">
+                🎙 DJ en cabina
+              </div>
+              <div id="dj-display" class="text-[13px] font-bold text-white truncate">
+                DJ Catracho
+              </div>
+            </div>
+          </div>
+
+          <!-- Marquesina con el mensaje exacto solicitado -->
+          <div class="marquee-wrap overflow-hidden rounded-md bg-gradient-to-r from-red-950/85 via-amber-950/85 to-red-950/85 border border-amber-400/50 py-1">
+            <div class="marquee-track text-[12px] font-semibold text-amber-200 tracking-wide">
+              <span class="px-6">★ Bienvenidos, Feliz Navidad y Próspero Año Nuevo les desea Radio Catrachos de Corazón ★</span>
+              <span class="px-6">★ Bienvenidos, Feliz Navidad y Próspero Año Nuevo les desea Radio Catrachos de Corazón ★</span>
+            </div>
+          </div>
+
+          <!-- Ecualizador grande multicolor -->
+          <div class="w-full rounded-lg bg-slate-950/50 border border-white/10 px-1.5 pt-1 pb-0.5 backdrop-blur-[2px]">
+            <canvas id="eq-canvas"></canvas>
+          </div>
+        </footer>
+      </div>
+
+      <!-- Notificación interna discreta (sin alert) -->
+      <div
+        id="toast"
+        class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border border-amber-400 text-amber-200 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xl"
+      ></div>
+    </main>
+  </div>
+
+  <!-- Barra de control externa (fuera del marco 750x450) -->
+  <section class="w-full max-w-[750px] bg-slate-900/90 border border-slate-800 rounded-xl p-4 shadow-2xl space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <button
+          id="bar-play-btn"
+          type="button"
+          class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold text-xs px-4 py-2 rounded-lg transition cursor-pointer"
+        >
+          ▶ Reproducir
+        </button>
+
+        <label
+          for="gif-file-input"
+          class="bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-400/50 font-semibold text-xs px-3 py-2 rounded-lg transition cursor-pointer"
+        >
+          📁 Cargar GIF local
+        </label>
+        <input id="gif-file-input" type="file" accept="image/gif,image/webp,image/png,image/jpeg" class="hidden" />
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-slate-400">Volumen</span>
+        <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.6" class="accent-amber-400 w-28 cursor-pointer" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div>
+        <label for="dj-input" class="block text-[11px] text-slate-400 mb-1">Nombre del DJ</label>
+        <input id="dj-input" type="text" value="DJ Catracho" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-lg px-3 py-1.5 text-sm text-white outline-none" />
+      </div>
+      <div>
+        <label for="artist-input" class="block text-[11px] text-slate-400 mb-1">Nombre del Artista</label>
+        <input id="artist-input" type="text" value="Artista Navideño" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-1.5 text-sm text-white outline-none" />
+      </div>
+      <div>
+        <label for="song-input" class="block text-[11px] text-slate-400 mb-1">Nombre de la Canción</label>
+        <input id="song-input" type="text" value="Noche de Paz" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-1.5 text-sm text-white outline-none" />
+      </div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row sm:items-end gap-2.5">
+      <div class="flex-1">
+        <label for="stream-input" class="block text-[11px] text-slate-400 mb-1">URL del Stream en vivo (opcional — vacío usa melodía navideña integrada)</label>
+        <input id="stream-input" type="url" placeholder="https://tu-servidor-radio.com/stream.mp3" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-1.5 text-sm text-white outline-none" />
+      </div>
+      <div id="audio-status" class="text-[11px] text-slate-400 pb-2 shrink-0">
+        Estado: En espera (ecualizador animado)
+      </div>
+    </div>
+  </section>
+
+  <!-- Audio opcional para streams externos -->
+  <audio id="radio-audio" crossorigin="anonymous"></audio>
+
+  <script>
+    (function () {
+      // Referencias del DOM
+      const bgGif = document.getElementById('bg-sleigh-gif');
+      const gifInput = document.getElementById('gif-file-input');
+      const clockEl = document.getElementById('clock-display');
+      const ampmEl = document.getElementById('ampm-display');
+      const dateEl = document.getElementById('date-display');
+
+      const djInput = document.getElementById('dj-input');
+      const artistInput = document.getElementById('artist-input');
+      const songInput = document.getElementById('song-input');
+      const streamInput = document.getElementById('stream-input');
+
+      const djDisplay = document.getElementById('dj-display');
+      const artistDisplay = document.getElementById('artist-display');
+      const songDisplay = document.getElementById('song-display');
+
+      const inlinePlayBtn = document.getElementById('inline-play-btn');
+      const barPlayBtn = document.getElementById('bar-play-btn');
+      const volumeSlider = document.getElementById('volume-slider');
+      const audioStatus = document.getElementById('audio-status');
+      const audioEl = document.getElementById('radio-audio');
+      const toastEl = document.getElementById('toast');
+
+      const eqCanvas = document.getElementById('eq-canvas');
+      const eqCtx = eqCanvas.getContext('2d');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
+      }
+
+      // 1. Reloj y fecha en español
+      function updateClock() {
+        const now = new Date();
+        let hours = now.getHours();
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        const hh = String(hours).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+
+        clockEl.textContent = `${hh}:${mm}:${ss}`;
+        ampmEl.textContent = `${ampm} · EN DIRECTO`;
+
+        const formattedDate = now.toLocaleDateString('es-HN', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        });
+        dateEl.textContent = formattedDate;
+      }
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      // 2. Sincronizar campos editables con el reproductor
+      djInput.addEventListener('input', () => {
+        djDisplay.textContent = djInput.value.trim() || 'DJ Invitado';
+      });
+      artistInput.addEventListener('input', () => {
+        artistDisplay.textContent = artistInput.value.trim() || 'Artista';
+      });
+      songInput.addEventListener('input', () => {
+        songDisplay.textContent = songInput.value.trim() || 'En vivo';
+      });
+
+      // 3. Cargar GIF local desde el dispositivo
+      gifInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          bgGif.src = ev.target.result;
+          showToast('GIF del trineo cargado');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // 4. Audio (Stream opcional o melodía navideña integrada con Web Audio API)
+      let audioCtx = null;
+      let masterGain = null;
+      let analyser = null;
+      let freqData = null;
+      let melodyTimer = null;
+      let isPlaying = false;
+      let noteIdx = 0;
+
+      // Melodía festiva ligera (Jingle Bells simplificado en Hz)
+      const melody = [
+        659.25, 659.25, 659.25, 0, 659.25, 659.25, 659.25, 0,
+        659.25, 783.99, 523.25, 587.33, 659.25, 0, 0, 0,
+        698.46, 698.46, 698.46, 698.46, 698.46, 659.25, 659.25, 659.25,
+        659.25, 587.33, 587.33, 659.25, 587.33, 0, 783.99, 0
+      ];
+
+      function initWebAudio() {
+        if (audioCtx) return;
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = parseFloat(volumeSlider.value);
+
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 128;
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+
+        masterGain.connect(analyser);
+        analyser.connect(audioCtx.destination);
+      }
+
+      function playMelodyStep() {
+        if (!isPlaying || !audioCtx) return;
+        const freq = melody[noteIdx % melody.length];
+        noteIdx++;
+        if (freq > 0) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.28);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.29);
+        }
+      }
+
+      function setPlayingUI(playing) {
+        isPlaying = playing;
+        inlinePlayBtn.textContent = playing ? '❚❚' : '▶';
+        barPlayBtn.textContent = playing ? '❚❚ Pausar' : '▶ Reproducir';
+      }
+
+      async function togglePlayback() {
+        if (isPlaying) {
+          clearInterval(melodyTimer);
+          audioEl.pause();
+          setPlayingUI(false);
+          audioStatus.textContent = 'Estado: Pausado (ecualizador en modo vista previa)';
+          return;
+        }
+
+        try {
+          initWebAudio();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+          const url = streamInput.value.trim();
+          if (url) {
+            audioEl.src = url;
+            audioEl.volume = parseFloat(volumeSlider.value);
+            await audioEl.play();
+            setPlayingUI(true);
+            audioStatus.textContent = 'Estado: Reproduciendo stream en vivo';
+            showToast('Conectado al stream');
+          } else {
+            audioEl.pause();
+            clearInterval(melodyTimer);
+            melodyTimer = setInterval(playMelodyStep, 300);
+            setPlayingUI(true);
+            audioStatus.textContent = 'Estado: Melodía navideña activa';
+          }
+        } catch (_) {
+          // Respaldo automático a la melodía integrada si el stream falla por CORS
+          clearInterval(melodyTimer);
+          melodyTimer = setInterval(playMelodyStep, 300);
+          setPlayingUI(true);
+          audioStatus.textContent = 'Stream no accesible; usando melodía integrada';
+          showToast('Usando melodía integrada');
+        }
+      }
+
+      inlinePlayBtn.addEventListener('click', togglePlayback);
+      barPlayBtn.addEventListener('click', togglePlayback);
+
+      volumeSlider.addEventListener('input', () => {
+        const v = parseFloat(volumeSlider.value);
+        audioEl.volume = v;
+        if (masterGain && audioCtx) {
+          masterGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.03);
+        }
+      });
+
+      // 5. Ecualizador grande multicolor (responsivo al contenedor)
+      const palette = [
+        '#ef4444', // rojo
+        '#f97316', // naranja
+        '#facc15', // amarillo oro
+        '#22c55e', // verde navideño
+        '#06b6d4', // cyan
+        '#3b82f6', // azul
+        '#a855f7', // violeta
+        '#ec4899'  // magenta
+      ];
+
+      function resizeEqCanvas() {
+        const rect = eqCanvas.getBoundingClientRect();
+        eqCanvas.width = Math.max(300, Math.floor(rect.width));
+        eqCanvas.height = Math.max(60, Math.floor(rect.height));
+      }
+      resizeEqCanvas();
+      window.addEventListener('resize', resizeEqCanvas);
+
+      const barCount = 46;
+      const peaks = new Array(barCount).fill(0);
+
+      function drawEqualizer(nowMs) {
+        const t = nowMs * 0.001;
+        const w = eqCanvas.width;
+        const h = eqCanvas.height;
+
+        eqCtx.clearRect(0, 0, w, h);
+
+        const gap = 3;
+        const barW = Math.max(4, (w - gap * (barCount - 1)) / barCount);
+
+        if (isPlaying && analyser && freqData) {
+          analyser.getByteFrequencyData(freqData);
+        }
+
+        for (let i = 0; i < barCount; i++) {
+          let level;
+          if (isPlaying && freqData && freqData[i % freqData.length] > 0) {
+            level = (freqData[i % freqData.length] / 255) * 0.92 + 0.08;
+          } else {
+            // Movimiento fluido de vista previa multicolor incluso cuando está en espera
+            const wave1 = 0.5 + 0.5 * Math.sin(t * 4.8 + i * 0.36);
+            const wave2 = 0.5 + 0.5 * Math.cos(t * 3.1 - i * 0.24);
+            level = (wave1 * 0.6 + wave2 * 0.4) * (isPlaying ? 0.95 : 0.72) + 0.1;
+          }
+
+          const barH = Math.min(h - 4, Math.max(6, Math.round(level * (h - 6))));
+          const x = i * (barW + gap);
+          const y = h - barH;
+
+          // Actualizar indicador de pico brillante
+          if (barH > peaks[i]) {
+            peaks[i] = barH;
+          } else {
+            peaks[i] = Math.max(barH, peaks[i] - 1.2);
+          }
+
+          // Gradiente multicolor por barra
+          const baseColor = palette[i % palette.length];
+          const nextColor = palette[(i + 2) % palette.length];
+          const grad = eqCtx.createLinearGradient(0, h, 0, y);
+          grad.addColorStop(0, baseColor);
+          grad.addColorStop(0.65, nextColor);
+          grad.addColorStop(1, '#fef08a');
+
+          eqCtx.fillStyle = grad;
+          eqCtx.beginPath();
+          eqCtx.roundRect(x, y, barW, barH, [3, 3, 0, 0]);
+          eqCtx.fill();
+
+          // Tapa superior brillante (pico)
+          eqCtx.fillStyle = '#fffbeb';
+          eqCtx.fillRect(x, Math.max(0, h - peaks[i] - 3), barW, 2.5);
+        }
+
+        requestAnimationFrame(drawEqualizer);
+      }
+
+      requestAnimationFrame(drawEqualizer);
+    })();
+  </script>
+</body>
+</html>
